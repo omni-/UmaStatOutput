@@ -177,9 +177,10 @@ function fakeDocument(values) {
 
 test("shared settings fall back to profile defaults when controls are absent", () => {
   const settings = readSharedSettings(fakeDocument({}));
-  assert.equal(settings.profile, "gl-late");
-  assert.equal(settings.globalSpecialty, 20);
-  assert.equal(settings.spWeight, 1.2);
+  assert.equal(settings.profile, "gm-late");
+  assert.equal(settings.globalSpecialty, 0);
+  assert.equal(settings.spWeight, 1);
+  assert.equal(settings.matchingSkills, 3);
   assert.equal(settings.facilityLevel, 5);
   assert.deepEqual(settings.statWeights, [1, 1, 1, 1, 1]);
   assert.deepEqual(settings.growth, [1, 1, 1, 1, 1, 1]);
@@ -198,6 +199,7 @@ test("shared settings read every control the views depend on", () => {
       "supports-on-training": fakeElement(3),
       "deck-types": fakeElement(4),
       fans: fakeElement(50000),
+      "matching-skills": fakeElement(5),
       "max-energy": fakeElement(120),
       "current-energy": fakeElement(60),
       "passive-bond": fakeElement(2),
@@ -215,6 +217,7 @@ test("shared settings read every control the views depend on", () => {
   assert.equal(settings.supportsOnTraining, 3);
   assert.equal(settings.deckTypes, 4);
   assert.equal(settings.fans, 50000);
+  assert.equal(settings.matchingSkills, 5);
   assert.equal(settings.maxEnergy, 120);
   assert.equal(settings.currentEnergy, 60);
   assert.equal(settings.passiveBondPerTurn, 2);
@@ -232,7 +235,7 @@ test("an unknown rank metric or profile falls back instead of breaking", () => {
     }),
   );
   assert.equal(settings.rankMetric, "specialty");
-  assert.equal(settings.profile, "gl-late");
+  assert.equal(settings.profile, "gm-late");
 });
 
 test("setting values round-trip through collect and apply", () => {

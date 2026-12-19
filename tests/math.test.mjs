@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEFAULT_PROFILE_KEY,
   TRAINING_PROFILES,
   averageFacilityLevel,
   calculateAppearance,
@@ -22,6 +23,8 @@ import {
   uniqueModelWarnings,
 } from "../app.mjs";
 import {
+  GRANDMASTERS_RUN,
+  GRANDMASTERS_SUMMER_RUN,
   GRAND_LIVE_RUN,
   GRAND_LIVE_SUMMER_RUN,
   UNITY_CUP_RUN,
@@ -68,8 +71,15 @@ test("Grand Live +20 appearance rate is numerically pinned", () => {
 });
 
 test("Grand Live profile defaults to +20 Specialty Priority", () => {
-  const r = calculateCardEV(card);
+  const r = calculateCardEV(card, { profile: "gl-late" });
   assert.ok(Math.abs(r.appearance.specialty - 8 / 23) < 1e-12);
+});
+
+test("Grandmasters is the default scenario and adds no Specialty Priority", () => {
+  assert.equal(DEFAULT_PROFILE_KEY, "gm-late");
+  const r = calculateCardEV(card);
+  assert.ok(Math.abs(r.appearance.specialty - 216 / 666) < 1e-12);
+  assert.deepEqual(r, calculateCardEV(card, { profile: "gm-late" }));
 });
 
 test("Unity Cup late-run preset uses requested environment defaults", () => {
@@ -476,7 +486,7 @@ test("unknown unique types retain scenario coverage warning", () => {
   const notes = uniqueModelWarnings(future, "gl-late");
   assert.match(
     notes.formulaNotes[0],
-    /not certified for Grand Concert \/ 1.5 Anniversary/,
+    /not certified for Grandmasters \/ 2nd Anniversary/,
   );
   // An effect outside the modeled vocabulary is the part that defines the card.
   assert.equal(notes.severity, MODEL_CONFIDENCE.MISSING);
@@ -632,7 +642,7 @@ test("Unity Cup facility pace is materially slower", () => {
 });
 
 test("career projection splits Grand Live into bond and rainbow phases", () => {
-  const r = calculateCareerProjection(card, { globalSpecialty: 20 });
+  const r = calculateCareerProjection(card, { profile: "gl-late" });
   assert.equal(r.daysToBond + r.rainbowDays, GRAND_LIVE_RUN.trainingTurns);
   assert.ok(r.rainbowDays > 0);
   assert.ok(r.rainbowClicks > 0);
@@ -656,6 +666,7 @@ test("starting and event bond bring a card online earlier", () => {
 
 test("career projection discounts off-specialty appearances by selection rate", () => {
   const r = calculateCareerProjection(card, {
+    profile: "gl-late",
     globalSpecialty: 20,
     motivation: 0.2,
     growth: [1, 1, 1, 1, 1, 1],
@@ -711,7 +722,7 @@ test("a card that never reaches the bond threshold never rainbows", () => {
       event_stats: [0, 0, 0, 0, 0, 0, 0, 0],
       offstat_appearance_denominator: 10000,
     },
-    { globalSpecialty: 0, passiveBondPerTurn: 0 },
+    { profile: "gl-late", globalSpecialty: 0, passiveBondPerTurn: 0 },
   );
   assert.ok(stranded.rainbowClicks > 0);
   assert.equal(unreachable.rainbowClicks, 0);
@@ -723,8 +734,14 @@ test("a card that never reaches the bond threshold never rainbows", () => {
 test("base training values switch with facility pace, not with card bond", () => {
   assert.equal(baseGainsSwitchTurn(GRAND_LIVE_RUN, 100), 24);
   assert.equal(baseGainsSwitchTurn(GRAND_LIVE_RUN, 50), 48);
-  const fast = calculateCareerProjection(card, { facilityPace: 100 });
-  const slow = calculateCareerProjection(card, { facilityPace: 25 });
+  const fast = calculateCareerProjection(card, {
+    profile: "gl-late",
+    facilityPace: 100,
+  });
+  const slow = calculateCareerProjection(card, {
+    profile: "gl-late",
+    facilityPace: 25,
+  });
   assert.equal(fast.baseGainsSwitchTurn, 24);
   assert.equal(slow.baseGainsSwitchTurn, GRAND_LIVE_RUN.trainingTurns);
   assert.ok(fast.score > slow.score);
@@ -748,7 +765,7 @@ test("career projection reports where its bond timing came from", () => {
 });
 
 test("stat weights change every ranking they feed", () => {
-  const speedOnly = { statWeights: [1, 0, 0, 0, 0] };
+  const speedOnly = { spWeight: 1.2, statWeights: [1, 0, 0, 0, 0] };
   const full = calculateCardEV(card, {});
   const weighted = calculateCardEV(card, speedOnly);
   assert.ok(weighted.specialtyScore < full.specialtyScore);
@@ -924,7 +941,18 @@ test("Unity Cup career projection uses Unity Cup run values", () => {
   assert.deepEqual(UNITY_CUP_RUN.bondedGains[0], [12, 0, 5, 0, 0, 4]);
 });
 
+test("Grandmasters career projection uses Grandmasters run values", () => {
+  const r = calculateCareerProjection(card, { profile: "gm-late" });
+  assert.equal(r.runLabel, "Grandmasters");
+  assert.equal(r.trainingTurns, 53);
+  assert.equal(r.baseGainsSwitchTurn, 24);
+  assert.equal(GRANDMASTERS_RUN.scenarioMultiplier, 1.25);
+  assert.deepEqual(GRANDMASTERS_RUN.unbondedGains[0], [10, 0, 3, 0, 0, 5]);
+  assert.deepEqual(GRANDMASTERS_RUN.bondedGains[0], [13, 0, 4, 0, 0, 5]);
+});
+
 test("run bonded gains stay tied to the per-click training profiles", () => {
+  assert.deepEqual(GRANDMASTERS_RUN.bondedGains, TRAINING_PROFILES["gm-late"].gains);
   assert.deepEqual(GRAND_LIVE_RUN.bondedGains, TRAINING_PROFILES["gl-late"].gains);
   assert.deepEqual(UNITY_CUP_RUN.bondedGains, TRAINING_PROFILES["unity-late"].gains);
 });
@@ -938,4 +966,7 @@ test("summer profile projects with late-run gains under a label that says so", (
   assert.notEqual(summer.runLabel, late.runLabel);
   assert.deepEqual(GRAND_LIVE_SUMMER_RUN.bondedGains, GRAND_LIVE_RUN.bondedGains);
   assert.equal(summer.score, late.score);
+
+  assert.equal(GRANDMASTERS_SUMMER_RUN.label, "Grandmasters (late-run gains)");
+  assert.deepEqual(GRANDMASTERS_SUMMER_RUN.bondedGains, GRANDMASTERS_RUN.bondedGains);
 });

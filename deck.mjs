@@ -1,4 +1,5 @@
 import {
+  DEFAULT_PROFILE_KEY,
   GLOBAL_UNIQUE_CONTEXT,
   MIN_SEGMENT_TURNS,
   RAINBOW_BOND_THRESHOLD,
@@ -139,9 +140,11 @@ function enumerateTurn(cards, states, options) {
 export function calculateDeckProjection(cards, options = {}) {
   const deck = cards.slice(0, MAX_DECK_SIZE);
   const profileKey =
-    options.profile && RUN_PROFILES[options.profile] ? options.profile : "gl-late";
+    options.profile && RUN_PROFILES[options.profile]
+      ? options.profile
+      : DEFAULT_PROFILE_KEY;
   const run = RUN_PROFILES[profileKey];
-  const profile = TRAINING_PROFILES[profileKey] || TRAINING_PROFILES["gl-late"];
+  const profile = TRAINING_PROFILES[profileKey];
   const globalSpecialty = Number(
     options.globalSpecialty ?? profile.globalSpecialty,
   );
@@ -170,7 +173,7 @@ export function calculateDeckProjection(cards, options = {}) {
 
   const events = deck.map((card) => supportEventInfo(card));
   const bonds = deck.map((card, index) =>
-    Math.min(100, effectiveStartingBond(card) + events[index].bond),
+    Math.min(100, effectiveStartingBond(card, deck) + events[index].bond),
   );
   // Bond timing is reported for every support, including friend and group
   // cards, whose own bonuses switch on at the same threshold even though they

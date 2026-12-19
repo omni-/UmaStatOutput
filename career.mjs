@@ -5,6 +5,7 @@ import {
   normalizeStatWeights,
   averageFacilityLevel,
   DEFAULT_PASSIVE_BOND_PER_TURN,
+  DEFAULT_PROFILE_KEY,
   MIN_SEGMENT_TURNS,
   effectiveStartingBond,
   effectiveStartingStats,
@@ -36,6 +37,23 @@ import { SETTINGS_EVENT, readSharedSettings } from "./settings.mjs";
 // Bonded gains are the same table the per-click comparison uses, so the two
 // views cannot drift apart. Only the early-run (low facility) phase is unique
 // to the whole-run projection.
+//
+// Turn counts are Euophrys' 65 career turns less the races each scenario
+// expects, which is why Grandmasters trains three turns fewer.
+export const GRANDMASTERS_RUN = {
+  label: "Grandmasters",
+  trainingTurns: 53,
+  scenarioMultiplier: 1.25,
+  unbondedGains: [
+    [10, 0, 3, 0, 0, 5],
+    [0, 8, 0, 6, 0, 5],
+    [0, 4, 9, 0, 0, 5],
+    [2, 0, 3, 9, 0, 5],
+    [2, 0, 0, 0, 8, 5],
+  ],
+  bondedGains: TRAINING_PROFILES["gm-late"].gains,
+};
+
 export const GRAND_LIVE_RUN = {
   label: "Grand Live",
   trainingTurns: 56,
@@ -64,16 +82,23 @@ export const UNITY_CUP_RUN = {
   bondedGains: TRAINING_PROFILES["unity-late"].gains,
 };
 
-// Summer camp is a short window inside a Grand Live career rather than a
-// whole-run training state, so there is no 56-turn summer gains table to
-// project from. The projection deliberately falls back to late-run values; the
-// label carries that substitution into the results table so it is not silent.
+// Summer camp is a short window inside a career rather than a whole-run
+// training state, so there is no full-run summer gains table to project from.
+// The projection deliberately falls back to late-run values; the label carries
+// that substitution into the results table so it is not silent.
+export const GRANDMASTERS_SUMMER_RUN = {
+  ...GRANDMASTERS_RUN,
+  label: "Grandmasters (late-run gains)",
+};
+
 export const GRAND_LIVE_SUMMER_RUN = {
   ...GRAND_LIVE_RUN,
   label: "Grand Live (late-run gains)",
 };
 
 export const RUN_PROFILES = {
+  "gm-late": GRANDMASTERS_RUN,
+  "gm-summer": GRANDMASTERS_SUMMER_RUN,
   "gl-late": GRAND_LIVE_RUN,
   "gl-summer": GRAND_LIVE_SUMMER_RUN,
   "unity-late": UNITY_CUP_RUN,
@@ -154,9 +179,11 @@ function careerContextAt(turn, run, options) {
 
 export function calculateCareerProjection(card, options = {}) {
   const profileKey =
-    options.profile && RUN_PROFILES[options.profile] ? options.profile : "gl-late";
+    options.profile && RUN_PROFILES[options.profile]
+      ? options.profile
+      : DEFAULT_PROFILE_KEY;
   const run = RUN_PROFILES[profileKey];
-  const profile = TRAINING_PROFILES[profileKey] || TRAINING_PROFILES["gl-late"];
+  const profile = TRAINING_PROFILES[profileKey];
   const globalSpecialty = Number(
     options.globalSpecialty ?? profile.globalSpecialty,
   );
