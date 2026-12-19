@@ -1,4 +1,5 @@
 import {
+  DEFAULT_PROFILE_KEY,
   GLOBAL_UNIQUE_COVERAGE,
   STAT_NAMES,
   STORAGE_KEY,
@@ -156,7 +157,7 @@ function initBrowser() {
   }
 
   function applyProfileDefaults(profileKey) {
-    const profile = TRAINING_PROFILES[profileKey] || TRAINING_PROFILES["gl-late"];
+    const profile = TRAINING_PROFILES[profileKey] || TRAINING_PROFILES[DEFAULT_PROFILE_KEY];
     syncSpecUI(profile.globalSpecialty);
     els.spWeight.value = String(profile.spWeight);
     els.facilityLevel.value = String(profile.facilityLevel);
@@ -168,7 +169,7 @@ function initBrowser() {
     const profileKey =
       saved?.["training-profile"] && TRAINING_PROFILES[saved["training-profile"]]
         ? saved["training-profile"]
-        : "gl-late";
+        : DEFAULT_PROFILE_KEY;
     els.trainingProfile.value = profileKey;
     applyProfileDefaults(profileKey);
     applySettingValues(document, saved);
@@ -398,7 +399,7 @@ function initBrowser() {
   });
   document
     .querySelectorAll(
-      "#motivation, #sp-weight, #facility-level, #supports-on-training, #deck-types, #fans, #max-energy, #current-energy, #passive-bond, #rank-metric, #include-initial-stats, #include-event-stats",
+      "#motivation, #sp-weight, #facility-level, #supports-on-training, #deck-types, #fans, #matching-skills, #max-energy, #current-energy, #passive-bond, #rank-metric, #include-initial-stats, #include-event-stats",
     )
     .forEach((el) => el.addEventListener("input", onSettingsChanged));
   els.facilityPace.addEventListener("input", () => {

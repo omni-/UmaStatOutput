@@ -1,6 +1,8 @@
-export const GLOBAL_UNIQUE_COVERAGE = "Grand Concert / 1.5 Anniversary";
+export const GLOBAL_UNIQUE_COVERAGE = "Grandmasters / 2nd Anniversary";
 
 export const UNIQUE_PROFILE_COVERAGE = {
+  "gm-late": GLOBAL_UNIQUE_COVERAGE,
+  "gm-summer": GLOBAL_UNIQUE_COVERAGE,
   "unity-late": GLOBAL_UNIQUE_COVERAGE,
   "gl-late": GLOBAL_UNIQUE_COVERAGE,
   "gl-summer": GLOBAL_UNIQUE_COVERAGE,
@@ -10,6 +12,7 @@ export const GLOBAL_UNIQUE_CONTEXT = {
   bond: 100,
   deckTypes: 5,
   fans: 200000,
+  matchingSkills: 3,
   currentEnergy: 50,
   maxEnergy: 100,
   totalBond: 450,
@@ -18,7 +21,7 @@ export const GLOBAL_UNIQUE_CONTEXT = {
 };
 
 const SUPPORTED_SPECIAL_TYPES = new Set([
-  101, 102, 103, 104, 106, 107, 108, 109, 110, 111,
+  101, 102, 103, 104, 106, 107, 108, 109, 110, 111, 114, 115,
 ]);
 
 // Raw types whose value Euophrys already carries in a flattened card field, so
@@ -81,6 +84,17 @@ const CONTEXT_PINNED_TYPES = new Map([
       label: (value) => `${value} supports on the training`,
     },
   ],
+  [
+    114,
+    { key: "currentEnergy", label: (value) => `${value} current energy` },
+  ],
+  [
+    116,
+    {
+      key: "matchingSkills",
+      label: (value) => `${value} learned skills of the type this unique counts`,
+    },
+  ],
 ]);
 
 const CONTEXT_PINNED_FIELDS = {
@@ -132,6 +146,20 @@ const TYPE_101_OUTSIDE_BONUSES = new Map([
   [31, "Wit energy recovery from the bond-gated unique is outside the current action-economy model"],
 ]);
 
+// Euophrys bakes fixed stand-ins for these uniques into ordinary card fields.
+// Type 115 gives every support in the deck starting bond, and arrives as a
+// lump sum on the card that owns it. Type 116 scales with learned skills, and
+// arrives as a flat stat bonus at index `bonus type - 3`, which puts Training
+// Effectiveness (bonus type 8) in the skill-point slot.
+const TYPE_115_BAKED_BOND = 30;
+const TYPE_116_BAKED_STAT = 3;
+
+const STARTING_BOND_BONUS = 14;
+
+function isSkillCountBonusModeled(bonusType) {
+  return bonusType >= 3 && bonusType <= 8;
+}
+
 function n(value, fallback = 0) {
   const result = Number(value);
   return Number.isFinite(result) ? result : fallback;
@@ -168,6 +196,10 @@ function context(options = {}) {
     bond: n(options.bond, GLOBAL_UNIQUE_CONTEXT.bond),
     deckTypes: n(options.deckTypes, GLOBAL_UNIQUE_CONTEXT.deckTypes),
     fans: n(options.fans, GLOBAL_UNIQUE_CONTEXT.fans),
+    matchingSkills: n(
+      options.matchingSkills,
+      GLOBAL_UNIQUE_CONTEXT.matchingSkills,
+    ),
     currentEnergy: n(options.currentEnergy, GLOBAL_UNIQUE_CONTEXT.currentEnergy),
     maxEnergy: n(options.maxEnergy, GLOBAL_UNIQUE_CONTEXT.maxEnergy),
     totalBond: n(options.totalBond, GLOBAL_UNIQUE_CONTEXT.totalBond),
@@ -406,9 +438,31 @@ export function flattenedFieldModifiers(card, uniqueContext, rainbow = false) {
   return { trainingDelta, friendshipDelta };
 }
 
-export function effectiveStartingBond(card) {
+/** Starting bond a card's unique gives to every support in the deck. */
+function sharedStartingBond(card) {
+  return effects(card)
+    .filter(
+      (effect) =>
+        Number(effect?.type) === 115 &&
+        n(effect.value) === STARTING_BOND_BONUS,
+    )
+    .reduce((total, effect) => total + n(effect.value_1), 0);
+}
+
+/**
+ * Bond the card starts the run with. `deck` lists every support in the deck,
+ * this card included, so bond shared by a deckmate's unique is counted.
+ */
+export function effectiveStartingBond(card, deck = [card]) {
   const locked = lockedFlattenedModifiers(card);
-  return Math.max(0, n(card?.sb) + locked.startingBond);
+  const baked = declaresEffectType(card, 115)
+    ? Math.min(TYPE_115_BAKED_BOND, n(card?.sb))
+    : 0;
+  const shared = deck.reduce(
+    (total, member) => total + sharedStartingBond(member),
+    0,
+  );
+  return Math.max(0, n(card?.sb) + locked.startingBond - baked + shared);
 }
 
 export function effectiveStartingStats(card) {
@@ -455,6 +509,8 @@ export function resolveUniqueModifiers(card, trainingType, options = {}) {
     -type101.baked.motivation + locked.rainbowMotivation;
   let friendshipDelta =
     type101.active.friendship - type101.baked.friendship + locked.friendship;
+
+  const skillCountStats = new Array(6).fill(0);
 
   const flattened = flattenedFieldModifiers(card, uniqueContext, rainbow);
   trainingDelta += flattened.trainingDelta;
@@ -536,6 +592,35 @@ export function resolveUniqueModifiers(card, trainingType, options = {}) {
           n(effect.value_1, 5) /
           100;
         break;
+      case 113:
+        // Motivation (bonus type 2) already arrives in `fs_motivation`.
+        if (n(effect.value) === 8)
+          rainbowTrainingDelta += n(effect.value_1) / 100;
+        break;
+      case 114: {
+        const minPercent = n(effect.value_1, 5);
+        const maxPercent = n(effect.value_2, 20);
+        const energyShare =
+          Math.max(0, Math.min(100, uniqueContext.currentEnergy)) / 100;
+        trainingDelta +=
+          (minPercent + (maxPercent - minPercent) * energyShare) / 100 - 0.15;
+        break;
+      }
+      case 116: {
+        const bonusType = n(effect.value_1);
+        if (!isSkillCountBonusModeled(bonusType)) break;
+        const stat = bonusType - 3;
+        const bonus =
+          n(effect.value_2) *
+          Math.max(0, Math.min(n(effect.value_3), uniqueContext.matchingSkills));
+        skillCountStats[stat] -= Math.min(
+          TYPE_116_BAKED_STAT,
+          Math.max(0, n(card?.stat_bonus?.[stat])),
+        );
+        if (bonusType === 8) trainingDelta += bonus / 100;
+        else skillCountStats[stat] += bonus;
+        break;
+      }
     }
   }
 
@@ -546,7 +631,7 @@ export function resolveUniqueModifiers(card, trainingType, options = {}) {
     rainbowMotivationDelta,
     friendshipDelta,
     conditionalStatBonus: type101.active.stats.map(
-      (value, stat) => value + locked.stats[stat],
+      (value, stat) => value + locked.stats[stat] + skillCountStats[stat],
     ),
     rainbowStatBonusDelta: type101.baked.stats.map((value) => -value),
     conditionalSpecialtyFactor: type101.active.specialty,
@@ -573,6 +658,29 @@ function type101Notes(effect) {
     else formula.push(`bond-gated bonus type ${bonusType} is not modeled`);
   }
   return { formula, scope };
+}
+
+/** Same split for the uniques that name the bonus they grant. */
+function namedBonusNotes(effect) {
+  const type = Number(effect.type);
+  if (type === 113) {
+    const bonusType = n(effect.value);
+    if (bonusType === 2 || bonusType === 8) return { formula: [], scope: [] };
+    const outside = OUTSIDE_METRIC_TYPES.get(bonusType);
+    return outside
+      ? { formula: [], scope: [outside] }
+      : {
+          formula: [`friendship-training bonus type ${bonusType} is not modeled`],
+          scope: [],
+        };
+  }
+  const bonusType = n(effect.value_1);
+  return {
+    formula: isSkillCountBonusModeled(bonusType)
+      ? []
+      : [`skill-count bonus type ${bonusType} is not modeled`],
+    scope: [],
+  };
 }
 
 /**
@@ -627,7 +735,7 @@ function contextPinnedNotes(card, options) {
  * quoted at the value actually in use rather than at the module default.
  * Pass `rampsFans` for the run projection, which ramps fans across the career.
  */
-export function uniqueModelWarnings(card, profileKey = "gl-late", options = {}) {
+export function uniqueModelWarnings(card, profileKey, options = {}) {
   const formulaNotes = [];
   const scopeNotes = [];
 
@@ -660,13 +768,17 @@ export function uniqueModelWarnings(card, profileKey = "gl-late", options = {}) 
       missing = true;
       continue;
     }
-    if (type === 101) {
-      const notes = type101Notes(effect);
+    if (type === 101 || type === 113 || type === 116) {
+      const notes = type === 101 ? type101Notes(effect) : namedBonusNotes(effect);
       formulaNotes.push(...notes.formula);
       scopeNotes.push(...notes.scope);
       if (notes.formula.length) missing = true;
       continue;
     }
+    if (type === 115)
+      scopeNotes.push(
+        "the starting bond this unique gives the rest of the deck is only scored in the deck projection",
+      );
     if (
       SUPPORTED_SPECIAL_TYPES.has(type) ||
       FLATTENED_TRAINING_TYPES.has(type) ||

@@ -5,6 +5,7 @@ import {
   calculateAppearance,
   calculateCardEV,
   calculateMarginalTraining,
+  effectiveStartingBond,
   effectiveStartingStats,
   modelConfidenceMark,
   portraitImageUrl,
@@ -275,8 +276,9 @@ test("card art is served locally with the upstream host as the fallback", () => 
 
 test("support event rewards land once per run and can be turned off", () => {
   const eventCard = { ...card, event_stats: [20, 0, 10, 0, 0, 30, 12, 10] };
-  const included = calculateCareerProjection(eventCard, {});
+  const included = calculateCareerProjection(eventCard, { spWeight: 1.2 });
   const excluded = calculateCareerProjection(eventCard, {
+    spWeight: 1.2,
     includeEventStats: false,
   });
 
@@ -564,4 +566,97 @@ test("deck projection weights a complete probability space", () => {
   assert.ok(perTurn > 0);
   assert.ok(Number.isFinite(perTurn));
   assert.ok(projection.vector.every((value) => value >= 0));
+});
+
+test("type 116 pays per learned skill instead of upstream's flat stat", () => {
+  // Mejiro Ramonu Wit: +4% Training Effectiveness per speed skill, up to five.
+  // Upstream bakes that in as +3 skill points per click.
+  const ramonu = {
+    ...card,
+    stat_bonus: [0, 0, 0, 0, 2, 4],
+    special_uniques: [
+      { type: 116, value: 1, value_1: 8, value_2: 4, value_3: 5 },
+    ],
+  };
+  const at = (matchingSkills) =>
+    resolveUniqueModifiers(ramonu, 0, { matchingSkills });
+  assert.equal(at(3).conditionalStatBonus[5], -3);
+  assert.equal(at(0).trainingDelta, 0);
+  assert.ok(Math.abs(at(3).trainingDelta - 0.12) < 1e-12);
+  assert.ok(Math.abs(at(9).trainingDelta - 0.2) < 1e-12);
+
+  const notes = uniqueModelWarnings(ramonu, "gm-late", { matchingSkills: 4 });
+  assert.equal(notes.severity, MODEL_CONFIDENCE.ASSUMED);
+  assert.match(notes.formulaNotes[0], /4 learned skills/);
+});
+
+test("type 116 stat bonuses replace the baked value at the same stat", () => {
+  const halo = {
+    ...card,
+    stat_bonus: [3, 0, 0, 2, 0, 0],
+    special_uniques: [
+      { type: 116, value: 1, value_1: 3, value_2: 1, value_3: 3 },
+    ],
+  };
+  const at = (matchingSkills) =>
+    resolveUniqueModifiers(halo, 0, { matchingSkills }).conditionalStatBonus[0];
+  assert.equal(at(0), -3);
+  assert.equal(at(1), -2);
+  assert.equal(at(3), 0);
+});
+
+test("type 114 training bonus follows current energy", () => {
+  const palmer = {
+    ...card,
+    special_uniques: [{ type: 114, value: 8, value_1: 5, value_2: 20 }],
+  };
+  const total = (currentEnergy) =>
+    palmer.tb - 1 + resolveUniqueModifiers(palmer, 0, { currentEnergy }).trainingDelta;
+  assert.ok(Math.abs(total(0) - 0.05) < 1e-12);
+  assert.ok(Math.abs(total(50) - 0.125) < 1e-12);
+  assert.ok(Math.abs(total(100) - 0.2) < 1e-12);
+  assert.ok(Math.abs(total(130) - 0.2) < 1e-12);
+});
+
+test("type 115 gives each support its own starting bond, not one lump sum", () => {
+  const oguri = {
+    ...card,
+    id: 30146,
+    sb: 45,
+    special_uniques: [{ type: 115, value: 14, value_1: 5 }],
+  };
+  const other = { ...card, sb: 20 };
+  assert.equal(effectiveStartingBond(oguri), 20);
+  assert.equal(effectiveStartingBond(other), 20);
+  assert.equal(effectiveStartingBond(oguri, [oguri, other]), 20);
+  assert.equal(effectiveStartingBond(other, [oguri, other]), 25);
+
+  const bondTurn = (deck) =>
+    calculateDeckProjection(deck, { withMarginals: false }).members[0].daysToBond;
+  assert.ok(bondTurn([other, oguri]) < bondTurn([other, { ...oguri, special_uniques: [] }]));
+
+  const notes = uniqueModelWarnings(oguri);
+  assert.equal(notes.severity, MODEL_CONFIDENCE.MODELLED);
+  assert.ok(notes.scopeNotes.some((note) => note.includes("deck projection")));
+});
+
+test("type 113 is judged by the bonus it grants on friendship training", () => {
+  const granting = (value, value_1) => ({
+    ...card,
+    special_uniques: [{ type: 113, value, value_1 }],
+  });
+  const severity = (subject) => uniqueModelWarnings(subject).severity;
+  // Motivation arrives through `fs_motivation`, so nothing is added twice.
+  const motivation = resolveUniqueModifiers(granting(2, 60), 0, { rainbow: true });
+  assert.equal(motivation.rainbowMotivationDelta, 0);
+  assert.equal(severity(granting(2, 60)), MODEL_CONFIDENCE.MODELLED);
+
+  const training = resolveUniqueModifiers(granting(8, 15), 0, { rainbow: true });
+  assert.ok(Math.abs(training.rainbowTrainingDelta - 0.15) < 1e-12);
+
+  const energy = uniqueModelWarnings(granting(28, 30));
+  assert.equal(energy.severity, MODEL_CONFIDENCE.MODELLED);
+  assert.match(energy.scopeNotes[0], /energy-cost/);
+
+  assert.equal(severity(granting(900, 1)), MODEL_CONFIDENCE.MISSING);
 });

@@ -20,7 +20,7 @@ Every ranking runs through per-stat weights, so a build that does not want Guts 
 Three views sit on the same settings:
 
 - the **per-click comparison**, an isolated-card model with a configurable number of anonymous supports sharing the click;
-- the **run projection**, which follows one card's bond across a 56-turn career and reports what it produces, including when it starts rainbowing and where that bond estimate came from;
+- the **run projection**, which follows one card's bond across a whole career (53 training turns in Grandmasters, 56 in Grand Live and Unity Cup) and reports what it produces, including when it starts rainbowing and where that bond estimate came from;
 - the **deck projection**, which enumerates every way up to six selected supports can spread across the five training rooms each turn, assumes the player takes the best room, and prices each support by what the whole deck loses without it.
 
 Both run views count each support's one-time event rewards, scaled by its event-effect size and listed per card rather than folded anonymously into the total. Those figures are the best reasonable event route Euophrys records, not an expectation over branches, and events with random outcomes or skill rewards are not represented at all; the toggle above the run table turns them off.
@@ -56,12 +56,20 @@ P(no training) = 50 / same denominator
 
 Training output uses the same multiplicative structure as Euophrys' calculator. Grand Live late-run and summer base training values, its +20 global Specialty Priority, and its rainbow-only 1.4 multiplier are taken from the Global scenario configuration.
 
+Grandmasters, the default scenario, uses the same source: late-run and summer base values, no global Specialty Priority, and a rainbow-only 1.25 multiplier. That multiplier is upstream's single stand-in for Insight Fragments, crystals, and Divine Wisdom. The site does not simulate which fragments a run collects or when a goddess's wisdom is used.
+
 Two places deliberately diverge from upstream:
 
 - **A card's marginal value is measured against the same click without it**, and that baseline keeps the trainee's own mood and growth multipliers. Upstream's solo-card branch subtracts the raw base gain instead, which credits every card with the trainee's mood and growth on top of its real contribution — an inflation proportional to the base gains of the card's training type, so it distorts comparisons across types and grows as mood and growth rise.
 - **Bond timing is driven by how often the card is actually picked** (5 bond per selected training, plus a configurable trickle from outings and events) rather than by a fixed deck-wide bond rate. Specialty Priority therefore changes when a card starts rainbowing, which is the main thing the site exists to measure.
 
 Euophrys flattens several context-dependent uniques into dedicated card fields (`crowd_bonus`, `highlander_*`, `fan_bonus`, `fs_ramp`). Each has a raw effect type that models the same mechanic, so the flattened value is used only when the card's raw metadata never declared that effect — never on top of it, and never while the card's unique is still locked at that limit break. `wisdom_recovery` has no training-output equivalent and is listed as outside the metric instead. Raw types 9-13 are flattened into `starting_stats`, which the run and deck projections score, so they are neither read again nor disclosed as missing.
+
+Three newer uniques arrive as fixed stand-ins, which the model removes and replaces with the real effect:
+
+- **Type 114** (Mejiro Palmer Stamina) is a flat 15% upstream. Here its training bonus runs from 5% to 20% with current energy.
+- **Type 115** (Oguri Cap Wit) is 30 starting bond on the card itself upstream. Here it gives every support in the deck 5, so the part that helps other cards only shows in the deck projection.
+- **Type 116** (Mejiro Ramonu Wit) is 3 skill points per click upstream. Here it is 4% Training Effectiveness per learned speed skill, up to five. The *Matching skills learned* setting supplies the count.
 
 ## GitHub Pages
 

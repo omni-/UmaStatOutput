@@ -31,7 +31,38 @@ export const TYPE_NAMES = ["Speed", "Stamina", "Power", "Guts", "Wit"];
 export const FRIEND_TYPE = 6;
 export const RARITY_NAMES = { 1: "R", 2: "SR", 3: "SSR" };
 
+// The scenario in use until one is picked: the newest on Global.
+export const DEFAULT_PROFILE_KEY = "gm-late";
+
 export const TRAINING_PROFILES = {
+  "gm-late": {
+    label: "Grandmasters · late-run",
+    globalSpecialty: 0,
+    spWeight: 1,
+    facilityLevel: 5,
+    facilityPace: 100,
+    gains: [
+      [13, 0, 4, 0, 0, 5],
+      [0, 9, 0, 6, 0, 5],
+      [0, 4, 10, 0, 0, 5],
+      [3, 0, 3, 12, 0, 5],
+      [3, 0, 0, 0, 11, 5],
+    ],
+  },
+  "gm-summer": {
+    label: "Grandmasters · summer",
+    globalSpecialty: 0,
+    spWeight: 1,
+    facilityLevel: 5,
+    facilityPace: 100,
+    gains: [
+      [14, 0, 5, 0, 0, 5],
+      [0, 12, 0, 8, 0, 5],
+      [0, 6, 13, 0, 0, 5],
+      [4, 0, 4, 13, 0, 5],
+      [4, 0, 0, 0, 12, 5],
+    ],
+  },
   "gl-late": {
     label: "Grand Live · late-run",
     globalSpecialty: 20,
@@ -211,7 +242,7 @@ export function roomProbability(card, appearance, trainingType) {
 export function trainingValue(entries, options = {}) {
   const trainingType = Number(options.trainingType ?? 0);
   const gains =
-    options.gains || TRAINING_PROFILES["gl-late"].gains[trainingType] || [];
+    options.gains || TRAINING_PROFILES[DEFAULT_PROFILE_KEY].gains[trainingType] || [];
   const motivation = Number(options.motivation ?? 0.2);
   const growth = options.growth || [1, 1, 1, 1, 1, 1];
   const facilityLevel = clampFacilityLevel(options.facilityLevel ?? 3);
@@ -296,7 +327,7 @@ export function calculateMarginalTraining(card, trainingType, options = {}) {
   const shared = {
     ...options,
     trainingType,
-    gains: options.gains || TRAINING_PROFILES["gl-late"].gains[trainingType],
+    gains: options.gains || TRAINING_PROFILES[DEFAULT_PROFILE_KEY].gains[trainingType],
     extraSupports: supports - 1,
   };
   // A scenario multiplier scales the whole click, and the click only earns it
@@ -368,8 +399,7 @@ export function modelConfidenceMark(card, notes) {
 
 export function calculateCardEV(card, options = {}) {
   const profile =
-    TRAINING_PROFILES[options.profile || "gl-late"] ||
-    TRAINING_PROFILES["gl-late"];
+    TRAINING_PROFILES[options.profile] || TRAINING_PROFILES[DEFAULT_PROFILE_KEY];
   const globalSpecialty = Number(
     options.globalSpecialty ?? profile.globalSpecialty,
   );

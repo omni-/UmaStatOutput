@@ -1,5 +1,6 @@
 import {
   DEFAULT_PASSIVE_BOND_PER_TURN,
+  DEFAULT_PROFILE_KEY,
   GLOBAL_UNIQUE_CONTEXT,
   TRAINING_PROFILES,
   clampFacilityLevel,
@@ -24,6 +25,7 @@ export const SETTING_IDS = [
   "supports-on-training",
   "deck-types",
   "fans",
+  "matching-skills",
   "max-energy",
   "current-energy",
   "passive-bond",
@@ -76,12 +78,13 @@ export function applySettingValues(root, values) {
  * so a new control cannot quietly become un-resettable.
  */
 export const DEFAULT_SETTING_VALUES = {
-  "training-profile": "gl-late",
+  "training-profile": DEFAULT_PROFILE_KEY,
   motivation: "0.2",
   "rank-metric": "specialty",
   "supports-on-training": "1",
   "deck-types": String(GLOBAL_UNIQUE_CONTEXT.deckTypes),
   fans: String(GLOBAL_UNIQUE_CONTEXT.fans),
+  "matching-skills": String(GLOBAL_UNIQUE_CONTEXT.matchingSkills),
   "max-energy": String(GLOBAL_UNIQUE_CONTEXT.maxEnergy),
   "current-energy": String(GLOBAL_UNIQUE_CONTEXT.currentEnergy),
   "passive-bond": String(DEFAULT_PASSIVE_BOND_PER_TURN),
@@ -125,8 +128,11 @@ function indexedValues(root, prefix, count, transform) {
  * environment it is scoring.
  */
 export function readSharedSettings(root) {
-  const profileKey = text(root, "training-profile", "gl-late");
-  const profile = TRAINING_PROFILES[profileKey] || TRAINING_PROFILES["gl-late"];
+  const requestedProfile = text(root, "training-profile", DEFAULT_PROFILE_KEY);
+  const profileKey = TRAINING_PROFILES[requestedProfile]
+    ? requestedProfile
+    : DEFAULT_PROFILE_KEY;
+  const profile = TRAINING_PROFILES[profileKey];
   const growth = indexedValues(root, "growth", 5, (raw) =>
     1 + (raw === null ? 0 : raw) / 100,
   );
@@ -135,7 +141,7 @@ export function readSharedSettings(root) {
     raw === null ? 1 : raw,
   );
   return {
-    profile: TRAINING_PROFILES[profileKey] ? profileKey : "gl-late",
+    profile: profileKey,
     globalSpecialty: value(root, "global-spec", profile.globalSpecialty),
     motivation: value(root, "motivation", 0.2),
     spWeight: value(root, "sp-weight", profile.spWeight ?? 1.2),
@@ -154,6 +160,10 @@ export function readSharedSettings(root) {
     ),
     deckTypes: Math.max(1, Math.min(6, value(root, "deck-types", GLOBAL_UNIQUE_CONTEXT.deckTypes))),
     fans: Math.max(0, value(root, "fans", GLOBAL_UNIQUE_CONTEXT.fans)),
+    matchingSkills: Math.max(
+      0,
+      value(root, "matching-skills", GLOBAL_UNIQUE_CONTEXT.matchingSkills),
+    ),
     maxEnergy: Math.max(1, value(root, "max-energy", GLOBAL_UNIQUE_CONTEXT.maxEnergy)),
     currentEnergy: Math.max(
       0,
