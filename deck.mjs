@@ -2,6 +2,7 @@ import {
   DEFAULT_PROFILE_KEY,
   GLOBAL_UNIQUE_CONTEXT,
   MIN_SEGMENT_TURNS,
+  nextBondThreshold,
   RAINBOW_BOND_THRESHOLD,
   TRAINING_PROFILES,
   calculateAppearance,
@@ -265,13 +266,23 @@ export function calculateDeckProjection(cards, options = {}) {
       nextFacilityTurn - turn,
       nextGainsTurn - turn,
     );
+    let snapped = false;
     for (let index = 0; index < deck.length; index++) {
-      if (bonds[index] >= RAINBOW_BOND_THRESHOLD || bondRates[index] <= 0) continue;
-      const turnsToBond =
-        (RAINBOW_BOND_THRESHOLD - bonds[index]) / bondRates[index];
-      if (turnsToBond > MIN_SEGMENT_TURNS) duration = Math.min(duration, turnsToBond);
-      else bonds[index] = RAINBOW_BOND_THRESHOLD;
+      const threshold = nextBondThreshold(deck[index], bonds[index]);
+      if (!Number.isFinite(threshold) || !(bondRates[index] > 0)) continue;
+      const turnsToBond = (threshold - bonds[index]) / bondRates[index];
+      if (turnsToBond > MIN_SEGMENT_TURNS) {
+        duration = Math.min(duration, turnsToBond);
+      } else {
+        bonds[index] = threshold;
+        if (bondedAt[index] === null && threshold >= RAINBOW_BOND_THRESHOLD)
+          bondedAt[index] = turn;
+        snapped = true;
+      }
     }
+    // A snapped crossing changes placement probabilities or room values.
+    // Recompute at the same turn before integrating any of those values.
+    if (snapped) continue;
     if (!(duration > 0)) break;
 
     for (let stat = 0; stat < 6; stat++)

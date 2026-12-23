@@ -8,6 +8,7 @@ import {
   effectiveStartingStats,
   hasFacilityLevelUnique,
   specialUniqueUnlocked,
+  nextUniqueBondThreshold,
   resolveUniqueModifiers,
   uniqueModelWarnings,
 } from "./unique-model.mjs";
@@ -120,12 +121,19 @@ export const SUPPORT_COUNT_BONUS = 0.05;
 // bonded-state effect rather than a permanent one.
 export const RAINBOW_BOND_THRESHOLD = 80;
 
+export function nextBondThreshold(card, bond) {
+  const rainbow = bond < RAINBOW_BOND_THRESHOLD
+    ? RAINBOW_BOND_THRESHOLD
+    : Infinity;
+  return Math.min(rainbow, nextUniqueBondThreshold(card, bond));
+}
+
 // Bond that arrives from outings, dates, and scenario turns rather than from
 // standing on the training the player picked.
 export const DEFAULT_PASSIVE_BOND_PER_TURN = 0.5;
 
-// Both projections cut a segment short at the turn a card crosses into
-// rainbowing. When the remaining bond gap is this small, the crossing is taken
+// Both projections cut a segment short at the turn a bond-gated effect
+// activates. When the remaining time is this small, the crossing is taken
 // as done rather than integrated over a segment too short to move the state —
 // which would otherwise leave the loop advancing by nothing.
 export const MIN_SEGMENT_TURNS = 1e-6;

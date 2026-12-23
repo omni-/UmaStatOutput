@@ -7,6 +7,7 @@ import {
   DEFAULT_PASSIVE_BOND_PER_TURN,
   DEFAULT_PROFILE_KEY,
   MIN_SEGMENT_TURNS,
+  nextBondThreshold,
   effectiveStartingBond,
   effectiveStartingStats,
   facilityLevelAtTurn,
@@ -236,15 +237,17 @@ export function calculateCareerProjection(card, options = {}) {
     const selectedRate = (specialty ? appearance.specialty : 0) + offRate;
     const bondRate =
       BOND_PER_SELECTED_TRAINING * selectedRate + passiveBondPerTurn;
+    const threshold = nextBondThreshold(card, bond);
     const turnsToBond =
-      bond < RAINBOW_BOND_THRESHOLD && bondRate > 0
-        ? (RAINBOW_BOND_THRESHOLD - bond) / bondRate
+      Number.isFinite(threshold) && bondRate > 0
+        ? (threshold - bond) / bondRate
         : Infinity;
     // Too close to the threshold to integrate over: take the crossing as done
     // so the loop cannot stall on a segment that moves nothing.
     if (turnsToBond <= MIN_SEGMENT_TURNS) {
-      bond = RAINBOW_BOND_THRESHOLD;
-      bondedAtTurn = bondedAtTurn === null ? turn : bondedAtTurn;
+      bond = threshold;
+      if (bondedAtTurn === null && bond >= RAINBOW_BOND_THRESHOLD)
+        bondedAtTurn = turn;
       continue;
     }
 
