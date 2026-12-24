@@ -222,6 +222,23 @@ function type101BonusPairs(effect) {
   ].filter(([bonusType, value]) => bonusType > 0 && value !== 0);
 }
 
+// Only unlocked, modelled bond-gated effects can change a projection slice.
+export function nextUniqueBondThreshold(card, bond) {
+  let next = Infinity;
+  for (const effect of effects(card)) {
+    const type = Number(effect?.type);
+    const modelled =
+      type === 102 ||
+      (type === 101 && type101BonusPairs(effect).some(([bonusType]) =>
+        TYPE_101_SUPPORTED_BONUSES.has(bonusType)));
+    if (!modelled) continue;
+    const threshold = n(effect.value, 80);
+    if (threshold > bond && threshold <= 100)
+      next = Math.min(next, threshold);
+  }
+  return next;
+}
+
 function type101Modifiers(card, bond) {
   const flattened = {
     friendship: 0,

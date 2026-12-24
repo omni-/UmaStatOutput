@@ -8,6 +8,7 @@ import {
   effectiveStartingBond,
   effectiveStartingStats,
   modelConfidenceMark,
+  nextBondThreshold,
   portraitImageUrl,
   remoteSupportImageUrl,
   specialUniqueUnlocked,
@@ -659,4 +660,111 @@ test("type 113 is judged by the bonus it grants on friendship training", () => {
   assert.match(energy.scopeNotes[0], /energy-cost/);
 
   assert.equal(severity(granting(900, 1)), MODEL_CONFIDENCE.MISSING);
+});
+
+// Keep training gains and placement probabilities constant so the expected
+// output is exactly the before/after output weighted by the crossing turn.
+const thresholdOptions = {
+  profile: "gm-late",
+  facilityPace: 25,
+  passiveBondPerTurn: 1,
+  withMarginals: false,
+  includeInitialStats: false,
+  includeEventStats: false,
+};
+
+// Minimal fixtures with the Ballroom cards' actual unique bonus types,
+// amounts and unlock levels (other stats are deliberately held constant).
+for (const [name, type, stat, bonusType] of [
+  ["Nice Nature", 2, 2, 5],
+  ["Mejiro McQueen", 1, 1, 4],
+]) {
+  const fsStats = new Array(6).fill(0);
+  fsStats[stat] = 3;
+  const support = deckCard(30138 + (type === 1 ? 1 : 0), type, {
+    sb: 98,
+    event_stats: new Array(8).fill(0),
+    special_unique_level: 30,
+    fs_stats: fsStats,
+    special_uniques: [{ type: 101, value: 100, value_1: bonusType, value_2: 3 }],
+  });
+  const inactive = { ...support, fs_stats: new Array(6).fill(0), special_uniques: [] };
+  const active = { ...support, sb: 100 };
+
+  test(`${name}'s stat bonus starts at 100 bond, including off-type training`, () => {
+    for (const rainbow of [false, true]) {
+      const before = resolveUniqueModifiers(support, type, { bond: 99, rainbow });
+      const after = resolveUniqueModifiers(support, type, { bond: 100, rainbow });
+      assert.equal(before.conditionalStatBonus[stat], 0);
+      assert.equal(after.conditionalStatBonus[stat], 3);
+      assert.equal(after.rainbowStatBonusDelta[stat], -3);
+    }
+  });
+
+  test(`${name}'s career projection splits the slice crossing 100 bond`, () => {
+    const before = calculateCareerProjection(inactive, thresholdOptions);
+    const after = calculateCareerProjection(active, thresholdOptions);
+    const actual = calculateCareerProjection(support, thresholdOptions);
+    const crossing = 2 / (1 + 5 * (before.specialtyClicks + before.offClicks) / before.trainingTurns);
+    assert.ok(crossing > 0 && crossing < 2);
+    const expected = after.trainingScore -
+      (after.trainingScore - before.trainingScore) * crossing / before.trainingTurns;
+    assert.ok(Math.abs(actual.trainingScore - expected) < 1e-8,
+      `expected ${expected}, got ${actual.trainingScore}`);
+    assert.equal(actual.daysToBond, 0);
+  });
+
+  test(`${name}'s deck projection reselects training at the 100-bond crossing`, () => {
+    const others = [deckCard(1, 0, { sb: 100 }), deckCard(2, 4, { sb: 100 })];
+    const project = (candidate) => calculateDeckProjection([candidate, ...others], thresholdOptions);
+    const before = project(inactive);
+    const after = project(active);
+    const actual = project(support);
+    const crossing = 2 / (1 + 5 * before.members[0].selectionTurns / before.trainingTurns);
+    assert.ok(crossing > 0 && crossing < 8);
+    const expected = after.trainingScore -
+      (after.trainingScore - before.trainingScore) * crossing / before.trainingTurns;
+    assert.ok(Math.abs(actual.trainingScore - expected) < 1e-8,
+      `expected ${expected}, got ${actual.trainingScore}`);
+    const selected = after.members[0].selectionTurns -
+      (after.members[0].selectionTurns - before.members[0].selectionTurns) * crossing / before.trainingTurns;
+    assert.ok(Math.abs(actual.members[0].selectionTurns - selected) < 1e-8);
+    assert.equal(actual.members[0].daysToBond, 0);
+  });
+}
+
+test("deck projection recomputes placement when it snaps to a bond threshold", () => {
+  const base = deckCard(1, 0, {
+    sb: 80,
+    event_stats: new Array(8).fill(0),
+    fs_specialty: 1.5,
+    special_uniques: [{ type: 101, value: 80, value_1: 8, value_2: 10 }],
+  });
+  const exact = calculateDeckProjection([base], thresholdOptions);
+  const almost = calculateDeckProjection([{ ...base, sb: 80 - 1e-8 }], thresholdOptions);
+  assert.ok(Math.abs(almost.trainingScore - exact.trainingScore) < 1e-8);
+  assert.equal(almost.members[0].daysToBond, 0);
+});
+
+test("projection thresholds include friendship and unlocked bond effects in order", () => {
+  const candidate = {
+    ...card,
+    special_unique_level: 40,
+    special_uniques: [
+      { type: 101, value: 100, value_1: 5, value_2: 3 },
+      { type: 102, value: 85, value_1: 20 },
+      { type: 101, value: 60, value_1: 8, value_2: 10 },
+      { type: 101, value: 90, value_1: 31, value_2: 1 },
+      { type: 101, value: 110, value_1: 5, value_2: 3 },
+    ],
+  };
+  assert.equal(nextBondThreshold(candidate, 59), 60);
+  assert.equal(nextBondThreshold(candidate, 60), 80);
+  assert.equal(nextBondThreshold(candidate, 79), 80);
+  assert.equal(nextBondThreshold(candidate, 80), 85);
+  assert.equal(nextBondThreshold(candidate, 85), 100);
+  assert.equal(nextBondThreshold(candidate, 100), Infinity);
+  const locked = { ...candidate, limit_break: 0 };
+  assert.equal(nextBondThreshold(locked, 59), 80);
+  assert.equal(nextBondThreshold(locked, 80), Infinity);
 });
